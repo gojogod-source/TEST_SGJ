@@ -67,15 +67,17 @@ class CoachApp(tk.Tk):
 
         def worker():
             try:
-                heroes = [x.strip() for x in self.heroes.get().split(",") if x.strip()]
+                heroes_text = self.heroes.get()
+                heroes = [x.strip() for x in heroes_text.split(",") if x.strip()]
                 result = analyze_replay(path, heroes, update_status)
                 output_dir = Path.home() / "Documents" / "HOTS_AI_Coach" / "outputs"
                 output_dir.mkdir(parents=True, exist_ok=True)
                 output_path = output_dir / (Path(path).stem + "_analysis.json")
                 output_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
                 self.after(0, lambda: self.finish_success(output_path))
-            except Exception as exc:
-                self.after(0, lambda: self.finish_error(str(exc)))
+except Exception as exc:
+    error_message = f"{type(exc).__name__}: {exc}"
+    self.after(0, self.finish_error, error_message)
 
         threading.Thread(target=worker, daemon=True).start()
 
