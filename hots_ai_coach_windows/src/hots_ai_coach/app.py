@@ -58,6 +58,9 @@ class CoachApp(tk.Tk):
         if not path:
             messagebox.showwarning("Replay required", "Please select a .StormReplay file.")
             return
+        heroes_text = self.heroes.get()
+        heroes = [x.strip() for x in heroes_text.split(",") if x.strip()]
+
         self.run_button.config(state="disabled")
         self.progress.start(10)
         self.status.set("Starting analysis...")
@@ -76,8 +79,8 @@ class CoachApp(tk.Tk):
                 output_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
                 self.after(0, lambda: self.finish_success(output_path))
 except Exception as exc:
-    error_message = f"{type(exc).__name__}: {exc}"
-    self.after(0, self.finish_error, error_message)
+                error_message = f"{type(exc).__name__}: {exc}"
+                self.after(0, self.finish_error, error_message)
 
         threading.Thread(target=worker, daemon=True).start()
 
