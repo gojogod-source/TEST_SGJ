@@ -1,0 +1,50 @@
+
+name: Build HOTS AI Coach EXE
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: hots_ai_coach_windows
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-build.txt
+          python -m pip install .
+
+      - name: Create launcher
+        shell: pwsh
+        run: |
+          @'
+          from hots_ai_coach.app import main
+          main()
+          '@ | Set-Content launcher.py
+
+      - name: Build EXE
+        run: |
+          pyinstaller --noconfirm --clean --windowed --name HOTS_AI_Coach --paths src --collect-all heroprotocol --collect-all mpyq launcher.py
+
+      - name: Package EXE
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist/HOTS_AI_Coach/* -DestinationPath HOTS_AI_Coach_Windows.zip
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: HOTS_AI_Coach_Windows
+          path: hots_ai_coach_windows/HOTS_AI_Coach_Windows.zip
