@@ -111,15 +111,23 @@ def analyze_replay(replay_path: str, selected_heroes=None, progress=None):
     report(
         f"Loading replay protocol for build {base_build}..."
     )
-
+    
     try:
         protocol = versions.build(base_build)
-    except Exception as exc:
-        raise RuntimeError(
-            f"Replay build {base_build} is not supported "
-            "by the installed parser."
-        ) from exc
 
+    except Exception:
+        if base_build > 96477:
+            protocol = latest_protocol
+            report(
+                f"Warning: Build {base_build} is newer than "
+                "the installed protocol. Using the latest "
+                "available protocol as a fallback."
+            )
+        else:
+            raise RuntimeError(
+                f"Replay build {base_build} is not supported "
+                "by the installed parser."
+            )
     def read_member(name):
         try:
             return archive.read_file(name)
