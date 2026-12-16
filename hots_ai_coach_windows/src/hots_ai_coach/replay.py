@@ -22,6 +22,97 @@ def _plain(value: Any):
     return str(value)
 
 
+def _first_value(data, keys):
+    if not isinstance(data, dict):
+        return None
+
+    for key in keys:
+        value = data.get(key)
+        if value is not None and value != "":
+            return value
+
+    return None
+
+
+def _find_player_list(details):
+    if not isinstance(details, dict):
+        return []
+
+    # 일반적인 replay.details 구조
+    for key in ("m_playerList", "m_player_list", "players"):
+        value = details.get(key)
+        if isinstance(value, list):
+            return value
+
+    # 구조가 다른 경우에도 이름/영웅 정보가 있는 목록 탐색
+    def walk(obj):
+        if isinstance(obj, list):
+            if obj and all(isinstance(item, dict) for item in obj):
+                has_player_fields = any(
+                    _first_value(
+                        item,
+                        ("m_name", "name", "player_name")
+                    ) is not None
+                    for item in obj
+                )
+                if has_player_fields:
+                    return obj
+
+            for item in obj:
+                found = walk(item)
+                if found:
+                    return found
+
+        elif isinstance(obj, dict):
+            for value in obj.values():
+                found = walk(value)
+                if found:
+                    return found
+
+        return []
+
+    return walk(details)
+
+
+def _extract_players(details):
+    player_list = _find_player_list(details)
+    players = []
+
+    for index, player in enumerate(player_list):
+        if not isinstance(player, dict):
+            continue
+
+        name = _first_value(
+            player,
+            ("m_name", "name", "player_name")
+        )
+
+        hero = _first_value(
+            player,
+            ("m_hero", "hero", "hero_name")
+        )
+
+        toon = _first_value(
+            player,
+            ("m_toon", "toon")
+        )
+
+        team = _first_value(
+            player,
+            ("m_teamId", "team_id", "team")
+        )
+
+        players.append({
+            "player_index": index,
+            "name": _plain(name),
+            "hero": _plain(hero),
+            "team": _plain(team),
+            "toon": _plain(toon),
+        })
+
+    return players
+
+
 def analyze_replay(replay_path: str, selected_heroes=None, progress=None):
     path = Path(replay_path)
 
@@ -56,8 +147,6 @@ def analyze_replay(replay_path: str, selected_heroes=None, progress=None):
             f"Could not open the replay as an MPQ archive: {exc}"
         ) from exc
 
-    # Read the replay header from the MPQ user data header.
-    # It is NOT a separate file named replay.header.
     report("Reading replay header...")
 
     archive_header = getattr(archive, "header", None)
@@ -111,10 +200,9 @@ def analyze_replay(replay_path: str, selected_heroes=None, progress=None):
     report(
         f"Loading replay protocol for build {base_build}..."
     )
-    
+
     try:
         protocol = versions.build(base_build)
-
     except Exception:
         if base_build > 96477:
             protocol = latest_protocol
@@ -128,6 +216,7 @@ def analyze_replay(replay_path: str, selected_heroes=None, progress=None):
                 f"Replay build {base_build} is not supported "
                 "by the installed parser."
             )
+
     def read_member(name):
         try:
             return archive.read_file(name)
@@ -147,7 +236,9 @@ def analyze_replay(replay_path: str, selected_heroes=None, progress=None):
         "selected_hero_matches": [],
         "notes": [
             "This version extracts replay structures and event counts only.",
-            "It does not yet provide validated tactical coaching."
+            "Player extraction depends on the available replay details.",
+            "Newer replay builds may use a fallback protocol.",
+            "Tactical coaching has not yet been validated."
         ],
     }
 
@@ -159,6 +250,9 @@ def analyze_replay(replay_path: str, selected_heroes=None, progress=None):
         try:
             result["details"] = _plain(
                 protocol.decode_replay_details(details_bytes)
+            )
+            result["players"] = _extract_players(
+                result["details"]
             )
         except Exception as exc:
             result["details_error"] = (
@@ -223,6 +317,7 @@ def analyze_replay(replay_path: str, selected_heroes=None, progress=None):
                 f"{type(exc).__name__}: {exc}"
             )
 
+    # 기존 함수 호출과의 호환성을 위해 선택 영웅 검색도 유지
     if selected_heroes:
         wanted = {
             hero.strip().casefold()
