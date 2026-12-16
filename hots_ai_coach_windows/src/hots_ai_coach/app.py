@@ -23,12 +23,9 @@ class CoachApp(tk.Tk):
             value="Select a .StormReplay file to begin."
         )
 
-        # Worker thread와 UI thread 사이의 메시지 전달용 큐
         self._messages = queue.Queue()
 
         self._build()
-
-        # 메시지 확인은 항상 UI thread에서 실행
         self.after(100, self._process_messages)
 
     def _build(self):
@@ -43,7 +40,7 @@ class CoachApp(tk.Tk):
 
         ttk.Label(
             outer,
-            text="Replay analysis · All matches · Selected heroes · Detailed analysis"
+            text="Replay analysis · All matches · Selected heroes"
         ).pack(anchor="w", pady=(2, 18))
 
         ttk.Label(outer, text="Replay file").pack(anchor="w")
@@ -101,11 +98,7 @@ class CoachApp(tk.Tk):
 
         ttk.Label(
             outer,
-            text=(
-                "Version 0.3.0 · Initial extraction only. "
-                "Tactical coaching and reliable hero/player mapping "
-                "are not implemented yet."
-            ),
+            text="Version 0.3.0 · Replay extraction testing",
             wraplength=660
         ).pack(anchor="w")
 
@@ -122,7 +115,6 @@ class CoachApp(tk.Tk):
             self.replay_path.set(path)
 
     def run(self):
-        # Tkinter 변수는 UI thread에서 읽는다.
         path = self.replay_path.get().strip()
 
         if not path:
@@ -144,7 +136,6 @@ class CoachApp(tk.Tk):
         self.status.set("Starting analysis...")
 
         def update_status(message):
-            # Worker thread에서는 큐에 메시지만 전달한다.
             self._messages.put(("status", str(message)))
 
         def worker():
@@ -157,7 +148,8 @@ class CoachApp(tk.Tk):
 
                 output_dir = (
                     Path.home()
-                    / "Documents"
+                    / "AppData"
+                    / "Local"
                     / "HOTS_AI_Coach"
                     / "outputs"
                 )
@@ -182,7 +174,7 @@ class CoachApp(tk.Tk):
                 )
 
                 self._messages.put(
-                    ("success", output_path)
+                    ("success", str(output_path))
                 )
 
             except Exception as exc:
@@ -200,7 +192,6 @@ class CoachApp(tk.Tk):
         ).start()
 
     def _process_messages(self):
-        # 이 함수는 UI thread에서만 실행된다.
         try:
             while True:
                 message_type, data = self._messages.get_nowait()
@@ -217,16 +208,12 @@ class CoachApp(tk.Tk):
         except queue.Empty:
             pass
 
-        # 다음 메시지 확인 예약
         self.after(100, self._process_messages)
 
     def finish_success(self, output_path):
         self.progress.stop()
         self.run_button.config(state="normal")
-
-        self.status.set(
-            f"Analysis saved: {output_path}"
-        )
+        self.status.set(f"Analysis saved: {output_path}")
 
         messagebox.showinfo(
             "Analysis complete",
@@ -236,7 +223,6 @@ class CoachApp(tk.Tk):
     def finish_error(self, message):
         self.progress.stop()
         self.run_button.config(state="normal")
-
         self.status.set("Analysis failed.")
 
         messagebox.showerror(
